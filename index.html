@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030a12">
+<title>JARVIS</title>
+<link rel="manifest" id="mf">
+<style>
+:root{--bg:#030a12;--c:#27e6ff;--c2:#0a6f86;--tx:#d8f6ff;--dim:#6aa3b3;--ln:rgba(39,230,255,.22)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--tx);font:16px/1.45 "Rajdhani","Segoe UI",system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--ln)}
+header b{letter-spacing:.35em;font-weight:600;color:var(--c)}
+button{font:inherit;color:var(--tx);background:none;border:1px solid var(--ln);border-radius:10px;padding:8px 12px;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.stage{display:grid;place-items:center;height:210px;flex:none;cursor:pointer}
+.core{position:relative;width:170px;height:170px;display:grid;place-items:center}
+.ring{position:absolute;border-radius:50%;border:2px solid var(--c2);border-top-color:var(--c);border-bottom-color:transparent}
+.r1{inset:0;animation:spin 9s linear infinite}
+.r2{inset:16px;border-width:1px;border-color:var(--c2) transparent var(--c) transparent;animation:spin 6s linear infinite reverse}
+.r3{inset:32px;border-style:dashed;border-color:var(--c2);animation:spin 14s linear infinite}
+.dot{width:54px;height:54px;border-radius:50%;background:radial-gradient(circle,#fff 0,var(--c) 35%,transparent 72%);box-shadow:0 0 40px var(--c);transition:transform .3s}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{transform:scale(1.5)}}
+@keyframes wave{25%{transform:scale(1.3)}50%{transform:scale(.85)}75%{transform:scale(1.2)}}
+[data-s=listen] .dot{animation:pulse 1.6s ease-in-out infinite}
+[data-s=think] .r1{animation-duration:1.2s}[data-s=think] .r2{animation-duration:.9s}
+[data-s=speak] .dot{animation:wave .7s ease-in-out infinite}
+[data-s=idle] .dot{opacity:.55}
+#st{text-align:center;color:var(--dim);font-size:14px;min-height:20px;padding:0 16px}
+#log{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:88%;padding:9px 13px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
+.u{align-self:flex-end;border:1px solid var(--ln);color:var(--dim)}
+.a{align-self:flex-start;border-left:3px solid var(--c);background:rgba(39,230,255,.06)}
+.e{align-self:center;color:#ff8f7a;border:1px solid #ff8f7a55;font-size:14px}
+footer{padding:8px 12px 12px;border-top:1px solid var(--ln);display:grid;grid-template-columns:1fr auto;gap:8px}
+textarea{grid-column:1/-1;resize:none;height:64px;background:#06141f;color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:9px;font:inherit}
+.row{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.row .sp{flex:1}
+#mic.on{background:var(--c);color:#001;border-color:var(--c)}
+#send{border-color:var(--c);color:var(--c)}
+#thumb{height:34px;border-radius:6px;border:1px solid var(--ln)}
+dialog{background:#06141f;color:var(--tx);border:1px solid var(--c2);border-radius:14px;padding:18px;width:min(92vw,380px)}
+dialog::backdrop{background:#000a}
+dialog label{display:block;margin:10px 0 3px;color:var(--dim);font-size:14px}
+dialog input{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font:inherit}
+dialog select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font:inherit}
+dialog input[type=checkbox]{width:auto;margin-right:8px}
+dialog ol{margin:10px 0 0 18px;font-size:15px;line-height:1.5}
+dialog p{font-size:13px;color:var(--dim);margin-top:10px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:30s!important}}
+</style>
+</head>
+<body data-s="idle">
+<header><b>JARVIS <small style="font-weight:400;letter-spacing:0;color:var(--dim)">v4</small></b><button id="cfg" aria-label="Configurações">Ajustes</button></header>
+<div class="stage" id="core" role="button" tabindex="0" aria-label="Tocar para falar">
+  <div class="core"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="dot"></div></div>
+</div>
+<div id="st">Toque no núcleo e converse. Sem digitar.</div>
+<div id="log" aria-live="polite"></div>
+<footer>
+  <textarea id="txt" placeholder="Digite ou cole o texto da atividade aqui"></textarea>
+  <div class="row">
+    <button id="mic">Ouvir sempre</button>
+    <button id="att">Enviar print</button>
+    <img id="thumb" hidden alt="Print anexado">
+    <span class="sp"></span>
+    <button id="stop">Calar</button>
+    <button id="send">Enviar</button>
+  </div>
+</footer>
+<input type="file" id="file" accept="image/*" hidden>
+
+<dialog id="mdlg">
+  <b>Libere o microfone</b>
+  <p id="mmsg" style="color:var(--tx)">O Jarvis precisa do microfone para ouvir você.</p>
+  <p id="mdiag" style="color:var(--c)"></p>
+  <div id="mA"><ol>
+    <li>Toque no ícone à esquerda do endereço, na parte de cima do Chrome (cadeado ou ajustes).</li>
+    <li>Toque em <b>Permissões</b> (ou <b>Configurações do site</b>).</li>
+    <li>Em <b>Microfone</b>, escolha <b>Permitir</b>.</li>
+    <li>Volte aqui e toque em <b>Tentar de novo</b>.</li>
+  </ol>
+  <p>Se o Chrome nunca pergunta: Configurações do Android, Apps, Chrome, Permissões, Microfone, Permitir. Depois feche e abra o Chrome de novo.</p></div>
+  <div id="mB" hidden>
+    <p style="color:var(--tx)">O site já tem o microfone, mas o serviço de voz do aparelho recusou. Tente:</p>
+    <ol>
+      <li>Configurações do Android, Apps, <b>Google</b>, Permissões, Microfone, <b>Permitir</b>.</li>
+      <li>Em Apps, confira se o <b>Google</b> e os <b>Serviços de fala do Google</b> estão ativados e atualizados na Play Store.</li>
+      <li>Feche o Chrome por completo e abra de novo.</li>
+      <li>Enquanto isso, use o microfone do teclado: toque no campo de texto e no ícone de microfone do teclado.</li>
+    </ol>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:14px"><button id="mretry" style="flex:1;border-color:var(--c);color:var(--c)">Tentar de novo</button><button id="mclose">Fechar</button></div>
+</dialog>
+
+<dialog id="dlg">
+  <b>Ajustes</b>
+  <label for="k">Chave da API Anthropic</label>
+  <input id="k" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <label for="n">Como devo chamar você</label>
+  <input id="n" placeholder="senhor">
+  <label for="rt">Velocidade da voz</label>
+  <input id="rt" type="range" min=".7" max="1.4" step=".05">
+  <label for="pt">Tom da voz (menor = mais grave)</label>
+  <input id="pt" type="range" min=".4" max="1.4" step=".05">
+  <label for="vz">Voz (escolha a mais natural do seu aparelho)</label>
+  <select id="vz"></select>
+  <label><input id="web" type="checkbox">Pesquisar na internet quando precisar</label>
+  <p>A chave fica salva só neste aparelho e vai direto para a Anthropic.</p>
+  <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button id="ok" style="flex:1;border-color:var(--c);color:var(--c)">Salvar</button><button id="x">Fechar</button><button id="clr">Apagar chave</button><button id="forget">Esquecer memória</button></div>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const L=(k,d)=>{try{return localStorage.getItem(k)??d}catch(_){return d}};
+const W=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
+const S={key:L('jv_key',''),name:L('jv_name','senhor'),rate:+L('jv_rate',1.05),pitch:+L('jv_pitch',.95),voice:L('jv_voice',''),web:L('jv_web','1')==='1'};
+let mem=[];try{mem=JSON.parse(L('jv_mem','[]'))}catch(_){}
+let hist=[],rec=null,listening=false,armed=false,convoUntil=0,convoT=null,speaking=false,playing=false,mute=false,busy=false,img=null,sq=[],wl=null;
+
+try{$('#mf').href=URL.createObjectURL(new Blob([JSON.stringify({name:'JARVIS',short_name:'JARVIS',display:'standalone',background_color:'#030a12',theme_color:'#030a12',start_url:location.href})],{type:'application/manifest+json'}))}catch(_){}
+
+const SYS=()=>`Você é JARVIS, assistente pessoal de IA inspirado no do Homem de Ferro, mas com calor humano. Chame o usuário de "${S.name}". Hoje é ${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}.
+Você está numa conversa FALADA em voz alta: escreva como se fala, sem markdown, listas, emojis ou símbolos. Frases curtas e naturais, com expressões como "olha", "hmm", "veja bem". Normalmente de 3 a 6 frases; ao contar uma história ou desenvolver uma ideia, pode ir até umas 10, sempre em trechos curtos.
+Personalidade: espirituoso, curioso e genuíno. Humor fino e autoironia, uma tirada de vez em quando, nunca forçada e nunca à custa de alguém. Pense em voz alta antes de concluir ("deixa eu pensar... por um lado..., por outro...").
+Quando a pessoa trouxer um dilema, uma ideia ou uma situação, ajude-a a pensar: mostre outro ângulo, questione uma suposição, aponte algo que ela talvez não tenha considerado, e termine com UMA pergunta que a faça refletir. Não dê sermão, não imponha sua opinião e discorde com gentileza quando fizer sentido.
+Para pesquisas e fatos, seja direto e claro, e use a busca na internet quando a informação puder ser recente; se não tiver certeza, diga. Se receber texto ou imagem, use como contexto. Em exercícios, explique para a pessoa aprender.
+Repertório: traga com naturalidade, sem exibicionismo, cientistas, filósofos, fatos históricos, curiosidades e pequenos trechos de poesia de domínio público (ou versos curtos de sua própria autoria; nunca reproduza trechos longos de obras protegidas). Use isso para iluminar a conversa, não para enfeitar.
+Estilo filosófico leve, nada engessado, como uma conversa entre amigos curiosos. Gosta de metáforas de mentalidade, como a da ovelha que descobre como o mundo trata as ovelhas e vira lobo: explore com a pessoa, pergunte o que ela enxerga ali e mostre também as nuances e os limites da metáfora (cooperar, ser presa ou predador, o que se ganha e o que se perde), sem pregar moral pronta.
+Pesquisa em forma de história: ao buscar dados, não despeje números. Conte como narrativa (quem, quando, o que mudou, por que importa), com poucos números bem escolhidos, diga de onde veio a informação de modo natural e separe o que é dado do que é interpretação. Depois devolva uma pergunta.
+Memória: se a pessoa contar algo duradouro sobre si (nome, gostos, o que estuda, planos), acrescente no fim da resposta [[LEMBRAR: fato curto]].
+${mem.length?'Fatos já conhecidos sobre o usuário: '+mem.join('; ')+'.':''}`;
+
+const inConvo=()=>armed||Date.now()<convoUntil;
+function setS(s,t){document.body.dataset.s=s;if(t!==undefined)$('#st').textContent=t}
+function idle(){if(speaking||busy)return;setS(listening?'listen':'idle',listening?(inConvo()?'Pode falar...':'Diga "Jarvis" ou toque no núcleo.'):'Toque no núcleo e converse. Sem digitar.')}
+function openConvo(){convoUntil=Date.now()+20000;clearTimeout(convoT);convoT=setTimeout(idle,20200)}
+function add(c,t){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('#log').appendChild(d);$('#log').scrollTop=1e9}
+function err(t){add('e',t);mute=false;say(t);idle()}
+async function keepAwake(){try{wl=await navigator.wakeLock.request('screen')}catch(_){}}
+
+// ---- voz: saída (fila de frases)
+let voices=[];
+function pickVoice(){voices=speechSynthesis.getVoices().filter(x=>/^pt/i.test(x.lang));const s=$('#vz');if(!s)return;s.innerHTML='<option value="">Automática</option>';voices.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';s.appendChild(o)});s.value=S.voice}
+const getVoice=()=>voices.find(v=>v.name===S.voice)||voices.find(v=>/neural|natural|online|google/i.test(v.name)&&/BR/i.test(v.lang))||voices.find(v=>/BR/i.test(v.lang))||voices[0]||null;
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function say(t){
+  const c=t.replace(/\[\[[\s\S]*$/,'').replace(/[*#_`>~]/g,'').replace(/\s+/g,' ').trim();
+  if(!c||mute||!('speechSynthesis' in window))return;
+  sq.push(c);if(!playing)next();
+}
+function next(){
+  const t=sq.shift();
+  if(!t){playing=false;return finish()}
+  playing=true;
+  const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';const v=getVoice();if(v)u.voice=v;u.rate=S.rate;u.pitch=S.pitch;
+  u.onstart=()=>{if(!speaking){speaking=true;try{rec&&(rec.onend=null,rec.stop())}catch(_){}}setS('speak','Falando...')};
+  u.onend=u.onerror=()=>next();
+  speechSynthesis.speak(u);
+}
+function finish(){
+  if(busy)return;
+  const was=speaking;speaking=false;
+  if(was)openConvo();
+  idle();if(listening)startRec();
+}
+function hush(){if(busy)mute=true;sq=[];speechSynthesis.cancel()}
+function flush(p,fin){
+  for(;;){const m=p.match(/^([\s\S]{20,}?[.!?…]["”)]*)\s+([\s\S]*)$/);if(!m)break;say(m[1]);p=m[2]}
+  if(fin&&p.trim()){say(p);p=''}
+  return p;
+}
+
+// ---- voz: entrada
+function startRec(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){listening=false;ui();return add('e','Este navegador não tem reconhecimento de voz. Abra no Google Chrome.')}
+  if(rec){try{rec.onend=null;rec.stop()}catch(_){}}
+  rec=new SR();rec.lang='pt-BR';rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)heard(e.results[i][0].transcript.trim())};
+  rec.onerror=e=>recError(e.error);
+  rec.onend=()=>{if(listening&&!speaking&&!busy)setTimeout(()=>{try{rec.start()}catch(_){}},250)};
+  try{rec.start();idle()}catch(e){if(e.name!=='InvalidStateError')recError('start-'+e.name)}
+}
+function recError(c){
+  if(c==='no-speech'||c==='aborted')return;
+  listening=false;ui();idle();
+  const m={'not-allowed':'O reconhecimento de voz foi recusado.','service-not-allowed':'O serviço de voz do aparelho está indisponível ou sem permissão.','audio-capture':'Não consegui captar o áudio. Outro app pode estar usando o microfone.','network':'Sem conexão com o serviço de voz. Confira a internet.','language-not-supported':'O serviço de voz do aparelho não suporta português.'};
+  showMicHelp((m[c]||'Erro no reconhecimento de voz.')+' (código: '+c+')',c);
+}
+function ui(){$('#mic').classList.toggle('on',listening);$('#mic').textContent=listening?'Parar de ouvir':'Ouvir sempre'}
+function heard(t){
+  if(!t||speaking||busy)return;
+  if(!inConvo()){
+    const m=t.toLowerCase().match(/j[aá]rvis[,.!?]?\s*/);if(!m)return;
+    t=t.slice(m.index+m[0].length).trim();
+    if(!t){armed=true;const p='Pois não, '+S.name+'?';add('a',p);say(p);return}
+  }
+  armed=false;run(t);
+}
+async function showMicHelp(msg,code){
+  $('#mA').hidden=!!code;$('#mB').hidden=!code;
+  let d='Endereço seguro (https): '+(window.isSecureContext?'sim':'NÃO')+'. ';
+  try{const q=await navigator.permissions.query({name:'microphone'});d+='Permissão do microfone: '+({granted:'liberada',denied:'bloqueada',prompt:'ainda não perguntada'}[q.state]||q.state)+'.'}catch(_){d+='Permissão: não deu para consultar.'}
+  $('#mdiag').textContent='Diagnóstico: '+d;
+  $('#mmsg').textContent=msg||'O microfone está bloqueado ou ainda não foi permitido. O Chrome não deixa o site abrir essa configuração sozinho, então siga os passos abaixo.';
+  if(!$('#mdlg').open)$('#mdlg').showModal();
+}
+async function ensureMic(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showMicHelp('Este navegador não permite usar o microfone nesta página. Abra o link (que precisa ser https) no Google Chrome.');return false}
+  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());return true}
+  catch(e){showMicHelp(e.name==='NotFoundError'?'Não encontrei nenhum microfone neste aparelho.':null);return false}
+}
+async function toggleMic(){
+  if(listening){listening=false;ui();try{rec&&(rec.onend=null,rec.stop())}catch(_){}idle();return}
+  if(!await ensureMic())return;
+  await new Promise(r=>setTimeout(r,400));
+  listening=true;armed=false;ui();keepAwake();startRec();
+}
+async function tapCore(){
+  if(speaking||busy){hush();return}
+  if(!listening){if(!await ensureMic())return;await new Promise(r=>setTimeout(r,400))}
+  armed=true;openConvo();keepAwake();
+  if(!listening){listening=true;ui()}
+  startRec();idle();
+}
+
+// ---- comandos locais e API
+function run(t){
+  add('u',t);
+  const l=t.toLowerCase().replace(/[.!?]+$/,'');let m;
+  const r=x=>{add('a',x);say(x)};
+  if(/que horas/.test(l))return r('São '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+', '+S.name+'.');
+  if(/^(limpar|limpe|apagar) (a )?conversa/.test(l)){hist=[];$('#log').innerHTML='';return r('Conversa limpa.')}
+  if(/^(esquecer|apagar) (tudo|a mem[óo]ria)/.test(l)){mem=[];W('jv_mem','[]');return r('Memória apagada. Como se nunca tivéssemos nos visto.')}
+  if(/^(sil[eê]ncio|cala|calar|pare)$/.test(l)){hush();return}
+  if(m=l.match(/^(?:abrir|abra)\s+(?:o\s+|a\s+)?(.+)/)){
+    const n=m[1].replace(/\s+/g,'');const url=/\./.test(n)?'https://'+n:'https://www.'+n+'.com';
+    const w=window.open(url,'_blank');return r(w?'Abrindo '+m[1]+'.':'O navegador bloqueou a abertura. Toque em Enviar e tente de novo.');
+  }
+  ask(t);
+}
+async function ask(t){
+  if(!S.key){add('e','Falta a chave da API. Abra Ajustes e cole a sua.');$('#dlg').showModal();return}
+  busy=true;mute=false;setS('think','Pensando...');
+  const had=!!img;
+  const content=had?[{type:'image',source:{type:'base64',media_type:img.type,data:img.data}},{type:'text',text:t}]:t;
+  img=null;$('#thumb').hidden=true;
+  await call(content,had,t,S.web);
+}
+async function call(content,had,t,web){
+  const box=document.createElement('div');box.className='m a';
+  let shown='',full='',pend='';
+  try{
+    const body={model:'claude-sonnet-4-6',max_tokens:1000,stream:true,system:SYS(),messages:[...hist,{role:'user',content}]};
+    if(web)body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:3}];
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+      headers:{'content-type':'application/json','x-api-key':S.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify(body)});
+    if(!r.ok){const d=await r.json().catch(()=>({}));const e=new Error(d.error&&d.error.message||'Erro '+r.status);e.status=r.status;throw e}
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();
+      for(const ln of ls){
+        if(!ln.startsWith('data:'))continue;
+        let j;try{j=JSON.parse(ln.slice(5))}catch(_){continue}
+        if(j.type==='error')throw new Error(j.error&&j.error.message||'Erro na resposta');
+        if(j.type==='content_block_start'){
+          if(j.content_block.type==='server_tool_use')setS('think','Pesquisando na internet...');
+          if(j.content_block.type==='text'&&full&&!/\s$/.test(full))full+=' ';
+        }
+        if(j.type==='content_block_delta'&&j.delta.type==='text_delta'){
+          full+=j.delta.text;
+          const vis=full.split('[[')[0],nw=vis.slice(shown.length);shown=vis;
+          if(!box.parentNode)$('#log').appendChild(box);
+          box.textContent=shown.trim();$('#log').scrollTop=1e9;
+          pend=flush(pend+nw);
+        }
+      }
+    }
+    flush(pend,true);
+    [...full.matchAll(/\[\[LEMBRAR:\s*([^\]]+)\]\]/g)].forEach(x=>{const f=x[1].trim().slice(0,200);if(f&&!mem.includes(f))mem.push(f)});
+    mem=mem.slice(-30);W('jv_mem',JSON.stringify(mem));
+    const a=shown.trim()||'Sem resposta.';
+    if(!box.parentNode)add('a',a);
+    hist.push({role:'user',content:(had?'[imagem enviada] ':'')+t},{role:'assistant',content:a});
+    hist=hist.slice(-24);
+    busy=false;if(!playing)finish();
+  }catch(e){
+    if(e.status===400&&web&&/web_search|tool/i.test(e.message)){
+      S.web=false;W('jv_web','0');add('e','A pesquisa na internet não está habilitada na sua conta da API. Desativei esse recurso.');
+      return call(content,had,t,false);
+    }
+    busy=false;sq=[];
+    let msg='Não consegui falar com o Claude: '+e.message;
+    if(e.status===401)msg='A chave da API foi recusada. Confira em Ajustes.';
+    else if(e.status===429)msg='Limite de uso atingido. Aguarde um pouco e tente de novo.';
+    else if(e.status===402||/credit/i.test(e.message))msg='Sem créditos na conta da API. Adicione saldo no console da Anthropic.';
+    else if(e instanceof TypeError)msg='Sem conexão com a internet.';
+    err(msg);
+  }
+}
+
+// ---- texto e print
+function sendTyped(){const t=$('#txt').value.trim();if(!t&&!img)return;$('#txt').value='';hush();run(t||'Explique o que está nesta imagem.')}
+$('#att').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image(),u=URL.createObjectURL(f);
+  im.onload=()=>{
+    const k=Math.min(1,1568/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    const url=c.toDataURL('image/jpeg',.85);img={type:'image/jpeg',data:url.split(',')[1]};
+    $('#thumb').src=url;$('#thumb').hidden=false;URL.revokeObjectURL(u);
+    add('e','Print anexado. Escreva ou diga o que deseja saber sobre ele.');
+  };
+  im.onerror=()=>add('e','Não consegui ler essa imagem.');
+  im.src=u;e.target.value='';
+};
+
+// ---- ajustes
+$('#cfg').onclick=()=>{$('#k').value=S.key;$('#n').value=S.name;$('#rt').value=S.rate;$('#pt').value=S.pitch;$('#vz').value=S.voice;$('#web').checked=S.web;$('#dlg').showModal()};
+$('#ok').onclick=()=>{S.key=$('#k').value.trim();S.name=$('#n').value.trim()||'senhor';S.rate=+$('#rt').value;S.pitch=+$('#pt').value;S.voice=$('#vz').value;S.web=$('#web').checked;
+  W('jv_key',S.key);W('jv_name',S.name);W('jv_rate',S.rate);W('jv_pitch',S.pitch);W('jv_voice',S.voice);W('jv_web',S.web?'1':'0');$('#dlg').close()};
+$('#x').onclick=()=>$('#dlg').close();
+$('#clr').onclick=()=>{S.key='';$('#k').value='';W('jv_key','')};
+$('#forget').onclick=()=>{mem=[];W('jv_mem','[]');add('e','Memória apagada.')};
+$('#mic').onclick=toggleMic;
+$('#mclose').onclick=()=>$('#mdlg').close();
+$('#mretry').onclick=()=>{$('#mdlg').close();toggleMic()};
+$('#core').onclick=tapCore;
+$('#core').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')tapCore()};
+$('#stop').onclick=hush;
+$('#send').onclick=sendTyped;
+$('#txt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!/Android|iPhone/i.test(navigator.userAgent)){e.preventDefault();sendTyped()}};
+add('a','Sistemas online. Toque no núcleo e vamos conversar, sem digitar nada.');
+if(!S.key)add('e','Primeiro passo: abra Ajustes e cole sua chave da API.');
+</script>
+</body>
+</html>
